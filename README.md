@@ -4,11 +4,19 @@
 
 <p align="center">Windows 单机游戏存档管理器 · 本地快照 · 退出时备份 · GitHub 私有仓库同步</p>
 
+<p align="center">
+  <a href="https://github.com/Zzhgitup/SaveGit/releases/download/v0.1.0/SaveGit-0.1.0-Windows-x64-Setup.exe">下载 Windows x64 安装包</a> ·
+  <a href="https://github.com/Zzhgitup/SaveGit/releases/download/v0.1.0/SaveGit-0.1.0-Windows-x64-Portable.zip">免安装版</a> ·
+  <a href="https://github.com/Zzhgitup/SaveGit/releases/tag/v0.1.0">版本说明与校验值</a>
+</p>
+
 ![游戏库，示例数据](docs/library.png)
 
 SaveGit 把一个游戏的存档目录保存为带时间和备注的快照。你可以先离线备份，再将整个快照库同步到自己的 GitHub 私有仓库。使用时无需安装 Git 或搭建服务器。
 
 **0.1.0 预览版** · Windows 10/11 x64 · 依赖 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。程序未进行代码签名。请先用存档副本测试，再用游戏实际读档验证。重要进度应另存独立副本。
+
+安装版仅为当前用户安装，在开始菜单创建快捷方式。免安装版解压后运行即可。两种版本共用本机的快照库。卸载会保留快照、设置及已加密的令牌，如需清除连接信息请先在「云端同步」中断开连接。
 
 ## 第一次使用
 
@@ -50,6 +58,12 @@ SaveGit 把一个游戏的存档目录保存为带时间和备注的快照。你
 
 ```powershell
 .\build.ps1
+```
+
+生成安装包和免安装版时，先运行上面的构建脚本，再使用 Inno Setup 7.1.1 的 ISCC.exe 运行打包脚本。若编译器未加入 PATH，请用 `-Compiler` 传入 ISCC.exe 完整路径。输出位于 `out/release/`。
+
+```powershell
+.\packaging\package.ps1
 ```
 
 在 Linux 上交叉编译：

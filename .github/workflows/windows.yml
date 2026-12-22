@@ -34,3 +34,12 @@ jobs:
             Start-Process "$env:RUNNER_TEMP\WebView2.exe" -ArgumentList '/silent','/install' -Wait
           }
           go test -timeout 60s -tags desktop,production,smoke -count 1 -v -run TestDesktop .
+      - name: Package and test Windows install and uninstall
+        shell: pwsh
+        run: ./packaging/test-windows.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SaveGit-Windows-x64
+          path: out/release/
+          if-no-files-found: error
+          compression-level: 0

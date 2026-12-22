@@ -1,0 +1,26 @@
+name: Windows
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run Go tests and build the Windows app
+        shell: pwsh
+        run: ./build.ps1
+      - name: Test the UI with Chromium
+        working-directory: ui
+        run: |
+          npx playwright install chromium
+          npm test

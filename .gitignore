@@ -1,0 +1,15 @@
+/ui/node_modules/
+/ui/dist/
+*.syso
+/out/
+*.exe
+*.zip
+*.log
+*.sav
+*.db
+.env*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+/ui/test-results/

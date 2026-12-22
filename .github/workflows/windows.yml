@@ -24,3 +24,6 @@ jobs:
         run: |
           npx playwright install chromium
           npm test
+      - name: Exercise native backup and restore in WebView2
+        working-directory: ui
+        run: node tests/windows-smoke.mjs

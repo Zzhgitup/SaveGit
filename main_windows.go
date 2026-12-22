@@ -22,13 +22,13 @@ import (
 var web embed.FS
 
 func main() {
-	if err := run(); err != nil {
+	if err := run(nil); err != nil {
 		msg, _ := win.UTF16PtrFromString(fmt.Sprintf("无法启动 SaveGit：%v", err))
 		title, _ := win.UTF16PtrFromString("SaveGit")
 		win.MessageBox(0, msg, title, win.MB_ICONERROR)
 	}
 }
-func run() error {
+func run(ready func(context.Context)) error {
 	base := os.Getenv("LOCALAPPDATA")
 	if !filepath.IsAbs(base) {
 		return fmt.Errorf("未找到本地应用数据目录")
@@ -50,6 +50,9 @@ func run() error {
 		OnStartup:          setup,
 		OnDomReady: func(c context.Context) {
 			setup(c)
+			if ready != nil {
+				ready(c)
+			}
 			start.Do(func() { go app.monitor(monitorCtx, func(event string) { wr.EventsEmit(c, event) }) })
 		},
 		OnBeforeClose: func(c context.Context) bool {

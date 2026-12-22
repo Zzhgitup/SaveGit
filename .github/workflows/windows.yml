@@ -7,13 +7,13 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v6
         with:
           go-version: '1.26.x'
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: 24
       - name: Run Go tests and build the Windows app
@@ -25,5 +25,12 @@ jobs:
           npx playwright install chromium
           npm test
       - name: Exercise native backup and restore in WebView2
-        working-directory: ui
-        run: node tests/windows-smoke.mjs
+        shell: pwsh
+        run: |
+          if (!(Test-Path "${env:ProgramFiles(x86)}\Microsoft\EdgeWebView\Application\*\msedgewebview2.exe")) {
+            Invoke-WebRequest 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile "$env:RUNNER_TEMP\WebView2.exe"
+            $signature = Get-AuthenticodeSignature "$env:RUNNER_TEMP\WebView2.exe"
+            if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') { throw 'Invalid WebView2 installer signature' }
+            Start-Process "$env:RUNNER_TEMP\WebView2.exe" -ArgumentList '/silent','/install' -Wait
+          }
+          go test -timeout 60s -tags desktop,production,smoke -count 1 -v -run TestDesktop .

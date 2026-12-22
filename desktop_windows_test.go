@@ -6,10 +6,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"golang.org/x/sys/windows"
 	"os"
 	"path/filepath"
 	"runtime"
+	"syscall"
 	"testing"
+	"time"
 
 	wr "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -19,7 +22,24 @@ import (
 func TestDesktop(t *testing.T) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	root := t.TempDir()
+	// Wails initializes COM on the main thread. Go runs each test on a
+	// different goroutine, so initialize its locked thread independently.
+	if err := windows.CoInitializeEx(0, windows.COINIT_APARTMENTTHREADED); err != nil && err != syscall.Errno(1) {
+		t.Fatal(err)
+	}
+	defer windows.CoUninitialize()
+	root, err := os.MkdirTemp("", "SaveGit-WebView2-*")
+	check(t, err)
+	defer func() {
+		// Edge can hold its profile briefly after the last window closes.
+		for range 50 {
+			if os.RemoveAll(root) == nil {
+				return
+			}
+			time.Sleep(100 * time.Millisecond)
+		}
+		t.Log("WebView2 profile still open during test teardown")
+	}()
 	t.Setenv("LOCALAPPDATA", root)
 	dir := t.TempDir()
 	save := filepath.Join(dir, "slot.sav")

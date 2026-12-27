@@ -95,42 +95,66 @@ impl App {
             last_sync: cfg.last_sync.clone(),
             auto_sync: cfg.auto_sync,
             root: self.root.display().to_string(),
-            warning: self.warning.clone(),
             ..Library::default()
         };
+        let mut warnings = Vec::new();
+        if !self.warning.is_empty() {
+            warnings.push(self.warning.clone());
+        }
         match self.process_status() {
             Ok(running) => state.running = running,
-            Err(err) => state.warning = err.to_string(),
+            Err(err) => warnings.push(err.to_string()),
         }
         let uploaded: HashSet<_> = cfg.uploaded.iter().collect();
         let mut games: HashSet<_> = cfg.games.iter().map(|g| g.id.clone()).collect();
         let mut seen = HashSet::new();
-        for s in self.vault.list()? {
-            if games.insert(s.game_id.clone()) {
+        let mut invalid = Vec::new();
+        let rows = self.vault.map_snapshots(
+            |s| {
+                let count = s.files.len();
+                for file in s.files {
+                    if seen.insert(file.hash) {
+                        state.used = state
+                            .used
+                            .checked_add(file.size)
+                            .context("快照库大小超出限制")?;
+                    }
+                }
+                Ok((
+                    s.name,
+                    Entry {
+                        uploaded: !cfg.repo.is_empty() && uploaded.contains(&s.id),
+                        id: s.id,
+                        game_id: s.game_id,
+                        created_at: s.created_at,
+                        note: s.note,
+                        size: s.size,
+                        count,
+                    },
+                ))
+            },
+            |id, _| {
+                invalid.push(id.to_owned());
+                Ok(())
+            },
+        )?;
+        if let Some(id) = invalid.first() {
+            warnings.push(format!(
+                "有 {} 份快照清单无法读取，已保留原文件。请检查 snapshots/{}.json。修复前无法同步，其他快照仍可使用。",
+                invalid.len(),id
+            ));
+        }
+        state.warning = warnings.join("。");
+        for (name, entry) in rows {
+            if games.insert(entry.game_id.clone()) {
                 state.games.push(Game {
-                    id: s.game_id.clone(),
-                    name: s.name,
+                    id: entry.game_id.clone(),
+                    name,
                     cover: state.games.len() % COVERS.len(),
                     ..Game::default()
                 });
             }
-            state.history.push(Entry {
-                uploaded: !cfg.repo.is_empty() && uploaded.contains(&s.id),
-                id: s.id,
-                game_id: s.game_id,
-                created_at: s.created_at,
-                note: s.note,
-                size: s.size,
-                count: s.files.len(),
-            });
-            for f in s.files {
-                if seen.insert(f.hash) {
-                    state.used = state
-                        .used
-                        .checked_add(f.size)
-                        .context("快照库大小超出限制")?;
-                }
-            }
+            state.history.push(entry);
         }
         Ok(state)
     }
@@ -163,7 +187,7 @@ impl App {
             game.id = vault::new_id()?;
         } else if !next.games.iter().any(|g| g.id == game.id) {
             ensure!(
-                self.vault.list()?.iter().any(|s| s.game_id == game.id),
+                self.state()?.history.iter().any(|s| s.game_id == game.id),
                 "未找到这款游戏的历史记录"
             );
         }

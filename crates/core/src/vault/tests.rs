@@ -155,3 +155,18 @@ fn unsafe_or_ambiguous_manifests_are_rejected() -> Result<()> {
     assert!(object_path("a").is_err());
     Ok(())
 }
+
+#[test]
+fn cloud_inventory_remains_strict_if_a_manifest_is_damaged() -> Result<()> {
+    let (_base, mut vault, game) = fixture()?;
+    put(&game, "slot", b"kept");
+    vault.backup(&game, "")?;
+    fs::write(
+        vault
+            .root
+            .join("snapshots/00000000000000000000000000000000.json"),
+        b"partial",
+    )?;
+    assert!(vault.list().is_err());
+    Ok(())
+}

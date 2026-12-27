@@ -64,24 +64,36 @@ impl Vault {
         })
     }
 
-    pub fn list(&self) -> Result<Vec<Snapshot>> {
-        let mut list = Vec::new();
+    // Keep one full manifest at a time when building the UI index. The cloud
+    // protocol still requires every manifest to be valid and complete.
+    pub fn map_snapshots<T>(
+        &self,
+        mut project: impl FnMut(Snapshot) -> Result<T>,
+        mut on_invalid: impl FnMut(&str, anyhow::Error) -> Result<()>,
+    ) -> Result<Vec<T>> {
         if stat(&self.store, "snapshots")?.is_none() {
-            return Ok(list);
+            return Ok(Vec::new());
         }
+        let mut rows = Vec::new();
         for entry in self.store.read_dir("snapshots")? {
             let name = entry?.file_name();
-            if let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".json")) {
-                list.push(self.get(id)?);
+            let Some(id) = name.to_str().and_then(|n| n.strip_suffix(".json")) else {
+                continue;
+            };
+            match self.get(id) {
+                Ok(snapshot) => {
+                    let time = DateTime::parse_from_rfc3339(&snapshot.created_at)?;
+                    rows.push(((time, snapshot.id.clone()), project(snapshot)?));
+                }
+                Err(err) => on_invalid(id, err)?,
             }
         }
-        list.sort_by_cached_key(|s| {
-            std::cmp::Reverse((
-                DateTime::parse_from_rfc3339(&s.created_at).ok(),
-                s.id.clone(),
-            ))
-        });
-        Ok(list)
+        rows.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+        Ok(rows.into_iter().map(|(_, row)| row).collect())
+    }
+
+    pub fn list(&self) -> Result<Vec<Snapshot>> {
+        self.map_snapshots(Ok, |_, error| Err(error))
     }
 
     pub fn get(&self, id: &str) -> Result<Snapshot> {

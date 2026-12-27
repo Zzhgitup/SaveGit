@@ -147,3 +147,43 @@ fn empty_directory_can_be_registered_then_backed_up() -> Result<()> {
     assert_eq!(state.used, 4);
     Ok(())
 }
+
+#[test]
+fn one_damaged_manifest_does_not_hide_the_rest_of_the_library() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let saves = temp.path().join("saves");
+    let target = temp.path().join("target");
+    let library = temp.path().join("library");
+    fs::create_dir(&saves)?;
+    fs::create_dir(&target)?;
+    fs::write(saves.join("slot"), b"kept")?;
+    let mut app = App::open(&library)?;
+    app.execute(register(&saves, ""))?;
+    let state = app.state()?;
+    let id = state.history[0].id.clone();
+    let game = state.games[0].id.clone();
+    app.execute(Command::Detach { id: game.clone() })?;
+    let broken = library.join("snapshots/00000000000000000000000000000000.json");
+    fs::write(&broken, b"partial")?;
+    let state = app.state()?;
+    assert!(state.warning.contains("1 份快照清单无法读取"));
+    assert_eq!(state.history.len(), 1);
+    assert_eq!(state.used, 4);
+    app.execute(register(&target, &game))?;
+    let dir = target.display().to_string();
+    let Reply::Preview(plan) = app.execute(Command::PreviewRestore {
+        id: id.clone(),
+        dir: dir.clone(),
+    })?
+    else {
+        panic!("missing preview")
+    };
+    app.execute(Command::Restore {
+        id,
+        dir,
+        revision: plan.revision,
+    })?;
+    assert_eq!(fs::read(target.join("slot"))?, b"kept");
+    assert_eq!(fs::read(&broken)?, b"partial");
+    Ok(())
+}

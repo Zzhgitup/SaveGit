@@ -183,7 +183,12 @@ Linux 主机还需安装 LLVM-MinGW 并将其 `bin` 目录加入 PATH。先按�
 ```sh
 rustup target add x86_64-pc-windows-gnullvm
 cargo build --locked --release --target x86_64-pc-windows-gnullvm -p savegit
+dist=target/x86_64-pc-windows-gnullvm/release
+loader=$(find "$dist/build" -type f -path '*/out/x64/WebView2Loader.dll' -print -quit)
+cp "$loader" "$dist/WebView2Loader.dll"
 ```
+
+交叉编译的 GNU 版本需要把 `WebView2Loader.dll` 和 `savegit.exe` 放在同一目录。下载页的 Windows MSVC 构建已静态链接该加载器，无需手动复制。两种构建都需要安装 WebView2 Runtime。
 
 [Windows 工作流](.github/workflows/windows.yml) 使用原生 MSVC 构建，检查 WebView2 内的备份、预览与恢复流程，并测试安装、卸载及快照库保留行为。
 

@@ -23,6 +23,22 @@ fn revision(dir: &Dir, snapshot: &Snapshot, files: &[SaveFile]) -> Result<String
     Ok(hex::encode(hash.finalize()))
 }
 
+// Check file contents before storing any backup objects. Using file sizes
+// and timestamps alone would miss same-length edits and preserved mtimes.
+fn current_files(dest: &Dir, inventory: &Inventory) -> Result<Vec<SaveFile>> {
+    inventory
+        .iter()
+        .map(|(path, entry)| {
+            let hash = copy_hash(&mut read_file(dest, path)?, io::sink(), entry.size)?;
+            Ok(SaveFile {
+                path: path.clone(),
+                hash,
+                size: entry.size,
+            })
+        })
+        .collect()
+}
+
 fn check_layout(dest: &Dir, snapshot: &Snapshot, before: &Inventory) -> Result<()> {
     for file in &snapshot.files {
         let path = file.path.as_str();
@@ -50,19 +66,12 @@ impl Vault {
         let before = scan(&dest)?;
         check_layout(&dest, snapshot, &before)?;
         let names: HashSet<_> = snapshot.files.iter().map(|f| &f.path).collect();
-        let mut keep = Vec::new();
-        let mut files = Vec::new();
-        for (path, entry) in &before {
-            if !names.contains(path) {
-                keep.push(path.clone());
-            }
-            let hash = copy_hash(&mut read_file(&dest, path)?, io::sink(), entry.size)?;
-            files.push(SaveFile {
-                path: path.clone(),
-                hash,
-                size: entry.size,
-            });
-        }
+        let keep = before
+            .keys()
+            .filter(|path| !names.contains(*path))
+            .cloned()
+            .collect();
+        let files = current_files(&dest, &before)?;
         ensure!(before == scan(&dest)?, "存档已变更，请重新预览");
         let (replace, add) = snapshot
             .files
@@ -78,22 +87,25 @@ impl Vault {
     }
 
     pub fn restore(&mut self, snapshot: &Snapshot, game: &Game, expected: &str) -> Result<()> {
-        self.verify(snapshot)?;
+        snapshot.validate()?;
         let dest = open_save(&self.root, Path::new(&game.dir))?;
         let before = scan(&dest)?;
         check_layout(&dest, snapshot, &before)?;
-        // Reuse the safety copy's verified hashes, including for same-length edits.
-        let saved = if before.is_empty() {
-            Vec::new()
-        } else {
-            self.capture_all(&dest, &before, game, "恢复前自动备份")
-                .context("无法保存恢复前版本，已取消恢复")?
-                .files
-        };
+        let files = current_files(&dest, &before)?;
         ensure!(
-            expected == revision(&dest, snapshot, &saved)?,
+            expected == revision(&dest, snapshot, &files)?,
             "预览后存档已变更，未覆盖任何文件。请返回并重新预览"
         );
+        self.verify(snapshot)?;
+        if !before.is_empty() {
+            let safety = self
+                .capture_all(&dest, &before, game, "恢复前自动备份")
+                .context("无法保存恢复前版本，已取消恢复")?;
+            ensure!(
+                safety.files == files,
+                "备份期间存档已变更，未覆盖任何文件。请返回并重新预览"
+            );
+        }
 
         let stage = format!("{STAGE}{}", new_id()?);
         dest.create_dir(&stage)?;

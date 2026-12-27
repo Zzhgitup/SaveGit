@@ -79,8 +79,25 @@ fn changed_after_preview_or_corrupt_object_never_overwrites_save() -> Result<()>
     put(&game, "save", b"one");
     let s = vault.backup(&game, "")?;
     let plan = vault.preview(&s, &game)?;
+    let path = Path::new(&game.dir).join("save");
+    let modified = fs::metadata(&path)?.modified()?;
     put(&game, "save", b"two");
+    // Sync tools can preserve timestamps even though the bytes changed.
+    fs::File::options()
+        .write(true)
+        .open(&path)?
+        .set_modified(modified)?;
     assert!(vault.restore(&s, &game, &plan.revision).is_err());
+    assert_eq!(
+        vault.list()?.len(),
+        1,
+        "stale previews cannot create snapshots"
+    );
+    let changed = hex::encode(Sha256::digest(b"two"));
+    assert!(
+        !vault.object_exists(&changed)?,
+        "stale previews cannot stage objects"
+    );
     let plan = vault.preview(&s, &game)?;
     fs::write(vault.root.join(object_path(&s.files[0].hash)?), "bad")?;
     assert!(vault.verify(&s).is_err());

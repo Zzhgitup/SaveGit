@@ -10,6 +10,14 @@ fn environment(name: &str) -> Option<PathBuf> {
         .filter(|p| p.is_absolute())
 }
 
+// Use native separators in displayed and persisted paths. Joining a string
+// with embedded slashes preserves those separators verbatim on Windows.
+fn join_relative(base: &Path, relative: &str) -> PathBuf {
+    relative
+        .split('/')
+        .fold(base.to_owned(), |p, part| p.join(part))
+}
+
 fn search_roots() -> Vec<PathBuf> {
     let mut roots: Vec<_> = ["APPDATA", "LOCALAPPDATA"]
         .into_iter()
@@ -23,7 +31,7 @@ fn search_roots() -> Vec<PathBuf> {
                 "Documents",
                 "AppData/LocalLow",
             ]
-            .map(|s| home.join(s)),
+            .map(|s| join_relative(&home, s)),
         );
     }
     if let Some(public) = environment("PUBLIC") {
@@ -61,7 +69,7 @@ fn find(name: &str, roots: Vec<PathBuf>) -> Vec<String> {
             }
             let mut candidate = item.path();
             for part in ["Saved/SaveGames", "SaveGames", "Saves", "Save"] {
-                let sub = candidate.join(part);
+                let sub = join_relative(&candidate, part);
                 if sub.symlink_metadata().is_ok_and(|m| m.is_dir()) {
                     candidate = sub;
                     break;
@@ -138,7 +146,11 @@ pub(crate) fn check_game(game: &Game, games: &[Game]) -> Result<()> {
 #[test]
 fn find_only_named_child_and_prefer_save_subfolder() -> Result<()> {
     let root = tempfile::tempdir()?;
-    let target = root.path().join("Star Game/Saved/SaveGames");
+    let target = root
+        .path()
+        .join("Star Game")
+        .join("Saved")
+        .join("SaveGames");
     std::fs::create_dir_all(&target)?;
     std::fs::create_dir_all(root.path().join("Others/StarGame"))?;
     let roots = vec![root.path().to_owned()];

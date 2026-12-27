@@ -125,7 +125,7 @@ pub fn run() -> Result<()> {
     #[cfg(not(feature = "smoke"))]
     let base = PathBuf::from(std::env::var_os("LOCALAPPDATA").context("未找到本地应用数据目录")?);
     ensure!(base.is_absolute(), "未找到本地应用数据目录");
-    let root = base.join("SaveGit/Library");
+    let root = base.join("SaveGit").join("Library");
     let library: Shared = Arc::new(Mutex::new(Some(App::open(&root)?)));
     let builder = tauri::Builder::default()
         .manage(library.clone())
@@ -181,7 +181,7 @@ fn smoke(builder: tauri::Builder<tauri::Wry>, base: PathBuf) -> Result<tauri::Bu
     std::fs::create_dir(&dir)?;
     let slot = TestSlot(dir.join("slot.sav"));
     std::fs::write(&slot.0, "first")?;
-    let args = serde_json::to_string(&[dir, base.join("SaveGit/Library")])?;
+    let args = serde_json::to_string(&[dir, base.join("SaveGit").join("Library")])?;
     Ok(builder
         .manage(slot)
         .invoke_handler(tauri::generate_handler![dispatch, smoke_edit, smoke_result])

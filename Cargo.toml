@@ -1,0 +1,30 @@
+[workspace]
+resolver = "3"
+members = ["crates/model", "crates/core", "desktop", "ui"]
+default-members = ["crates/model", "crates/core", "ui"]
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/Zzhgitup/SaveGit"
+
+[workspace.dependencies]
+savegit-model = { path = "crates/model" }
+savegit-core = { path = "crates/core" }
+anyhow = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+windows-sys = "0.61"
+tempfile = "3"
+
+[profile.release]
+strip = true
+opt-level = "s"
+
+[profile.dev]
+debug = 0
+
+# Keep target_features for wasm-bindgen's feature detection.
+[profile.release.package.savegit-ui]
+strip = "debuginfo"

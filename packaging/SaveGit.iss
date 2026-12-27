@@ -1,4 +1,4 @@
-#define AppVer "0.1.0"
+#define AppVer "0.2.0"
 
 [Setup]
 AppId={{9345BE8F-8DCC-4A0B-8337-D297D5FFAC9C}
@@ -17,13 +17,13 @@ DefaultDirName={localappdata}\Programs\SaveGit
 DisableDirPage=yes
 DisableProgramGroupPage=yes
 UninstallDisplayIcon={app}\SaveGit.exe
-SetupIconFile=..\docs\icon.ico
+SetupIconFile=..\desktop\icons\icon.ico
 OutputDir=..\out\release
 OutputBaseFilename=SaveGit-{#AppVer}-Windows-x64-Setup
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-; Same single-instance mutex as Wails. Never close an active backup automatically.
+; Share a mutex with SaveGit 0.1 and 0.2. Never close an active backup automatically.
 AppMutex=wails-app-daa74455-17e2-47b9-adab-a5cc41ba057asim
 CloseApplications=no
 RestartApplications=no

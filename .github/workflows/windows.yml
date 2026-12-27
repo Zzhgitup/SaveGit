@@ -5,20 +5,49 @@ permissions:
 jobs:
   test:
     runs-on: windows-latest
-    timeout-minutes: 15
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
-      - uses: actions/setup-go@v6
-        with:
-          go-version: '1.26.x'
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - name: Run Go tests and build the Windows app
+          cache: npm
+          cache-dependency-path: ui/package-lock.json
+      - name: Install stable Rust and the pinned wasm-bindgen CLI
+        shell: pwsh
+        run: |
+          rustup update stable --no-self-update
+          rustup default stable
+          rustup target add wasm32-unknown-unknown
+          rustup component add rustfmt clippy
+          $name = 'wasm-bindgen-0.2.131-x86_64-pc-windows-msvc'
+          $archive = Join-Path $env:RUNNER_TEMP 'wasm-bindgen.tar.gz'
+          Invoke-WebRequest "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.131/$name.tar.gz" -OutFile $archive
+          if ((Get-FileHash $archive).Hash -ne '35616827d8492f35aaca103a83ef0fe8a8f6b09b0f3996b892a79b80e5aebae2') {
+            throw 'wasm-bindgen checksum mismatch'
+          }
+          tar -xzf $archive -C $env:RUNNER_TEMP
+          Join-Path $env:RUNNER_TEMP $name | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: windows-x64-v2-${{ hashFiles('Cargo.lock') }}
+      - name: Run Rust tests and build the Windows app
         shell: pwsh
         run: ./build.ps1
+      - name: Check formatting and lint Rust
+        shell: pwsh
+        run: |
+          cargo fmt --all -- --check
+          if ($LASTEXITCODE -ne 0) { throw 'Formatting check failed' }
+          cargo clippy --locked --all-targets -- -D warnings
+          if ($LASTEXITCODE -ne 0) { throw 'Core lint failed' }
+          cargo clippy --locked -p savegit --release --features smoke -- -D warnings
       - name: Test the UI with Chromium
         working-directory: ui
         run: |
@@ -33,7 +62,15 @@ jobs:
             if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'CN=Microsoft Corporation,') { throw 'Invalid WebView2 installer signature' }
             Start-Process "$env:RUNNER_TEMP\WebView2.exe" -ArgumentList '/silent','/install' -Wait
           }
-          go test -timeout 60s -tags desktop,production,smoke -count 1 -v -run TestDesktop .
+          # Build the test-only binary after the production EXE has been copied to out.
+          cargo build --locked --release -p savegit --features smoke
+          if ($LASTEXITCODE -ne 0) { throw 'WebView2 test build failed' }
+          $process = Start-Process '.\target\release\savegit.exe' -NoNewWindow -PassThru
+          if (!$process.WaitForExit(90000)) {
+            $process.Kill($true)
+            throw 'WebView2 test timed out'
+          }
+          if ($process.ExitCode -ne 0) { throw "WebView2 exited with $($process.ExitCode)" }
       - name: Package and test Windows install and uninstall
         shell: pwsh
         run: ./packaging/test-windows.ps1

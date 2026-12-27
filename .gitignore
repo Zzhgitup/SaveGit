@@ -1,6 +1,5 @@
 /ui/node_modules/
 /ui/dist/
-*.syso
 /out/
 *.exe
 *.zip
@@ -13,3 +12,7 @@
 .DS_Store
 Thumbs.db
 /ui/test-results/
+/target/
+/desktop/gen/
+/ui/playwright-report/
+/ui/dist.new/

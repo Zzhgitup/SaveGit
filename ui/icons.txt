@@ -1,0 +1,8 @@
+archive arrow-down-to-line arrow-left arrow-right arrow-up-right arrow-up-down
+bookmark camera check chevron-down chevron-left chevron-right circle-alert
+circle-check circle-help circle-plus clock-3 cloud cloud-check cloud-download
+cloud-off cloud-upload database file file-check file-plus-2 files folder
+folder-open folder-search gamepad-2 hard-drive history info keyboard layers
+layout-grid library-big link-2 list list-filter loader-circle lock-keyhole
+monitor moon panel-left plus refresh-cw rotate-ccw search settings settings-2
+shield-check sparkles star triangle-alert unlink upload x zap

@@ -1,13 +1,18 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
+
 function Invoke-BuildStep([string]$Program, [string[]]$Arguments) {
     & $Program @Arguments
     if ($LASTEXITCODE -ne 0) { throw "$Program failed ($LASTEXITCODE)" }
 }
 
+# Tauri embeds ui/dist at compile time. Build the WebAssembly application first.
 Invoke-BuildStep npm.cmd @('--prefix', 'ui', 'ci')
 Invoke-BuildStep npm.cmd @('--prefix', 'ui', 'run', 'build')
-Invoke-BuildStep go @('run','github.com/akavel/rsrc@v0.10.2','-arch','amd64','-ico','docs/icon.ico','-manifest','docs/windows.manifest','-o','resources_windows_amd64.syso')
-Invoke-BuildStep go @('test', './...')
-Invoke-BuildStep go @('build','-trimpath','-buildvcs=false','-tags','desktop,production','-ldflags','-s -w -H windowsgui','-o','out/SaveGit.exe','.')
+Invoke-BuildStep cargo @('test', '--locked')
+Invoke-BuildStep cargo @('build', '--release', '--locked', '-p', 'savegit')
+$meta = cargo metadata --format-version 1 --no-deps --locked | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw 'Cannot locate Cargo target directory' }
+New-Item -ItemType Directory -Force -Path out | Out-Null
+Copy-Item (Join-Path $meta.target_directory 'release/savegit.exe') out/SaveGit.exe -Force
 Get-FileHash ./out/SaveGit.exe -Algorithm SHA256
